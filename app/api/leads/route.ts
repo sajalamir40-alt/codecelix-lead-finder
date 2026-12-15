@@ -30,10 +30,10 @@ export async function GET(req: Request) {
   const country = searchParams.get('country') || 'Pakistan';
   const onlyNoChatbot = searchParams.get('onlyNoChatbot') !== 'false';
   const whatsappOnly = searchParams.get('whatsappOnly') === 'true';
-const websiteRequired = searchParams.get('websiteRequired') === 'true';
-const onlyNoWebsite = searchParams.get('onlyNoWebsite') === 'true';
-const onlyManualWhatsapp = searchParams.get('onlyManualWhatsapp') === 'true';
-const limit = Number(searchParams.get('limit') || 50);
+  const websiteRequired = searchParams.get('websiteRequired') === 'true';
+  const onlyNoWebsite = searchParams.get('onlyNoWebsite') === 'true';
+  const onlyManualWhatsapp = searchParams.get('onlyManualWhatsapp') === 'true';
+  const limit = Number(searchParams.get('limit') || 50);
   const regionCode = COUNTRY_TO_REGION[country] || 'PK';
   const fullQuery = `${niche} in ${city}, ${country}`;
 
@@ -60,34 +60,46 @@ const limit = Number(searchParams.get('limit') || 50);
   const leads: Lead[] = [];
   for (const p of allPlaces) {
     const website = p.websiteUri || null;
+    const phone = p.internationalPhoneNumber || null;
     const check = await checkChatbot(website);
     if (onlyNoChatbot && check.status !== 'No chatbot') continue;
+
+    const cleanPhone = (phone || '').replace(/\D/g, '');
+    let hasWhatsapp = false;
+    if (cleanPhone) {
+      if (country === 'Pakistan') {
+        hasWhatsapp = cleanPhone.startsWith('92') && cleanPhone.length === 12 && cleanPhone[2] === '3';
+      } else {
+        hasWhatsapp = true;
+      }
+    }
+    if (check.hasWhatsapp) hasWhatsapp = true;
 
     const lead: Lead = {
       name: p.displayName?.text || '',
       address: p.formattedAddress || '',
-      phone: p.internationalPhoneNumber || null,
+      phone: phone,
       website,
       rating: p.rating || 0,
       reviews: p.userRatingCount || 0,
       chatbotStatus: check.status,
       provider: check.provider,
-      hasWhatsapp: check.hasWhatsapp,
+      hasWhatsapp: hasWhatsapp,
       score: 0,
     };
     lead.score = scoreLead(lead);
     leads.push(lead);
   }
 
-leads.sort((a, b) => b.score - a.score);
+  leads.sort((a, b) => b.score - a.score);
 
-let finalLeads = leads;
-if (websiteRequired) finalLeads = finalLeads.filter(l => l.website);
-if (onlyNoWebsite) finalLeads = finalLeads.filter(l => !l.website);
-if (whatsappOnly) finalLeads = finalLeads.filter(l => l.hasWhatsapp);
-if (onlyNoChatbot) finalLeads = finalLeads.filter(l => l.chatbotStatus === 'No chatbot');
-if (onlyManualWhatsapp) finalLeads = finalLeads.filter(l => l.chatbotStatus !== 'Has chatbot');
-finalLeads = finalLeads.slice(0, limit);
+  let finalLeads = leads;
+  if (websiteRequired) finalLeads = finalLeads.filter(l => l.website);
+  if (onlyNoWebsite) finalLeads = finalLeads.filter(l => !l.website);
+  if (whatsappOnly) finalLeads = finalLeads.filter(l => l.hasWhatsapp);
+  if (onlyNoChatbot) finalLeads = finalLeads.filter(l => l.chatbotStatus === 'No chatbot');
+  if (onlyManualWhatsapp) finalLeads = finalLeads.filter(l => l.chatbotStatus !== 'Has chatbot');
+  finalLeads = finalLeads.slice(0, limit);
 
-return NextResponse.json({ leads: finalLeads });
+  return NextResponse.json({ leads: finalLeads });
 }
